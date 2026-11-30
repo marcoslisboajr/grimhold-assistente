@@ -16,7 +16,9 @@ from app.ingest.pipeline import ingest
 def main() -> None:
     settings = get_settings()
     print(f"Banco vetorial: {settings.vector_backend}")
-    report = ingest(settings.data_dir, build_store(settings), build_embedder(settings))
+    embedder = build_embedder(settings)
+    print(f"Embeddings: {embedder.name}")
+    report = ingest(settings.data_dir, build_store(settings, embedder.dim), embedder)
     print(f"Base pronta: {report.total} trechos ({report.embedded} embedados agora).")
     print("Abra http://localhost:8000")
     uvicorn.run("app.api:app", host="127.0.0.1", port=8000)

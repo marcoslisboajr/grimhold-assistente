@@ -66,6 +66,14 @@ def test_changed_record_is_reembedded(store, game_dir):
     assert hits and hits[0].source == "DESIGN.md#2. Loop"
 
 
+def test_changing_embedding_model_reindexes_everything(store, game_dir):
+    first = ingest(game_dir, store, FakeEmbedder(dim=DIM, name="modelo-a"), log=quiet)
+    same = ingest(game_dir, store, FakeEmbedder(dim=DIM, name="modelo-a"), log=quiet)
+    other = ingest(game_dir, store, FakeEmbedder(dim=DIM, name="modelo-b"), log=quiet)
+    assert same.embedded == 0
+    assert other.embedded == first.total  # vetores de modelos diferentes não se misturam
+
+
 def test_removed_records_are_deleted(store, game_dir):
     emb = FakeEmbedder(dim=DIM)
     ingest(game_dir, store, emb, log=quiet)

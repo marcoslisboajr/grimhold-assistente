@@ -9,7 +9,8 @@ from app.ingest.pipeline import ingest
 
 if __name__ == "__main__":
     settings = get_settings()
-    report = ingest(settings.data_dir, build_store(settings), build_embedder(settings))
+    embedder = build_embedder(settings)
+    report = ingest(settings.data_dir, build_store(settings, embedder.dim), embedder)
     print(
         f"Pronto: {report.total} trechos ({report.embedded} embedados agora, "
         f"{report.unchanged} sem mudança, {report.deleted} removidos)."

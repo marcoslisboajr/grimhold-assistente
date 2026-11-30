@@ -65,7 +65,11 @@ class VectorStore:
         with self.connect() as conn:
             return dict(conn.execute("SELECT source, content_hash FROM chunks").fetchall())
 
-    def upsert(self, docs: list[Document], vectors: list[list[float]]) -> None:
+    def upsert(
+        self, docs: list[Document], vectors: list[list[float]], keys: list[str] | None = None
+    ) -> None:
+        """`keys` é a chave do cache de cada trecho (padrão: hash do conteúdo)."""
+        keys = keys or [d.content_hash for d in docs]
         with self.connect() as conn, conn.cursor() as cur:
             cur.executemany(
                 """
@@ -76,8 +80,8 @@ class VectorStore:
                     content_hash = EXCLUDED.content_hash, embedding = EXCLUDED.embedding
                 """,
                 [
-                    (d.source, d.title, d.text, d.content_hash, v)
-                    for d, v in zip(docs, vectors, strict=True)
+                    (d.source, d.title, d.text, key, v)
+                    for d, v, key in zip(docs, vectors, keys, strict=True)
                 ],
             )
 

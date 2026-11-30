@@ -16,6 +16,7 @@ class GeminiEmbedder:
         self.client = genai.Client(api_key=api_key)
         self.model = model
         self.dim = dim
+        self.name = f"gemini:{model}:{dim}"
 
     def _embed(self, texts: list[str], task: str) -> list[list[float]]:
         vectors: list[list[float]] = []

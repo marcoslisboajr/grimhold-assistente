@@ -10,8 +10,11 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_chat_model: str = "gemini-3.5-flash-lite"
+    # Embeddings: "local" (fastembed, no seu PC, grátis e sem limite) ou "gemini" (API).
+    embed_provider: str = "local"
+    local_embed_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     gemini_embed_model: str = "gemini-embedding-001"
-    embed_dim: int = 768
+    gemini_embed_dim: int = 768
 
     # Banco vetorial: "sqlite" (arquivo local, sem Docker) ou "pgvector" (Postgres).
     vector_backend: str = "sqlite"

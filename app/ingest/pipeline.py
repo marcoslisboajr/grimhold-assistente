@@ -1,7 +1,9 @@
-"""Ingestão: dados crus → Documents → chunks → embeddings → pgvector.
+"""Ingestão: dados crus → Documents → chunks → embeddings → banco vetorial.
 
-É incremental: compara o hash do conteúdo de cada chunk com o que já está no banco e só
-gera embedding do que mudou. Rodar de novo sem mudanças não gasta nenhuma chamada de API.
+É incremental: a chave de cada trecho é "modelo de embedding | hash do conteúdo". Só gera
+embedding do que mudou; rodar de novo sem mudanças não gera nenhum embedding. Trocar de
+modelo muda todas as chaves, e a base inteira é reindexada (vetores de modelos diferentes
+não são comparáveis).
 """
 
 from __future__ import annotations
@@ -30,13 +32,15 @@ def ingest(
     store.init_schema()
     chunks = chunk_documents(load_all(data_dir))
     known = store.existing_hashes()
-    todo = [c for c in chunks if known.get(c.source) != c.content_hash]
+    key = {c.source: f"{embedder.name}|{c.content_hash}" for c in chunks}
+    todo = [c for c in chunks if known.get(c.source) != key[c.source]]
     log(f"{len(chunks)} trechos; {len(todo)} novos ou alterados.")
 
     step = 500
     for i in range(0, len(todo), step):
         batch = todo[i : i + step]
-        store.upsert(batch, embedder.embed_documents([c.text for c in batch]))
+        vectors = embedder.embed_documents([c.text for c in batch])
+        store.upsert(batch, vectors, [key[c.source] for c in batch])
         log(f"  indexados {min(i + step, len(todo))}/{len(todo)}")
 
     deleted = store.delete_missing({c.source for c in chunks})

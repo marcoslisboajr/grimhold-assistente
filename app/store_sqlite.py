@@ -104,9 +104,13 @@ class SQLiteStore:
         with self.connect() as conn:
             return dict(conn.execute("SELECT source, content_hash FROM chunks").fetchall())
 
-    def upsert(self, docs: list[Document], vectors: list[list[float]]) -> None:
+    def upsert(
+        self, docs: list[Document], vectors: list[list[float]], keys: list[str] | None = None
+    ) -> None:
+        """`keys` é a chave do cache de cada trecho (padrão: hash do conteúdo)."""
+        keys = keys or [d.content_hash for d in docs]
         with self.connect() as conn:
-            for doc, vec in zip(docs, vectors, strict=True):
+            for doc, vec, key in zip(docs, vectors, keys, strict=True):
                 blob = np.asarray(vec, dtype=np.float32).tobytes()
                 row = conn.execute("SELECT id FROM chunks WHERE source = ?", (doc.source,))
                 found = row.fetchone()
@@ -114,7 +118,7 @@ class SQLiteStore:
                     conn.execute(
                         "UPDATE chunks SET title=?, content=?, content_hash=?, embedding=? "
                         "WHERE id=?",
-                        (doc.title, doc.text, doc.content_hash, blob, found[0]),
+                        (doc.title, doc.text, key, blob, found[0]),
                     )
                     conn.execute("DELETE FROM chunks_fts WHERE rowid = ?", (found[0],))
                     rowid = found[0]
@@ -122,7 +126,7 @@ class SQLiteStore:
                     rowid = conn.execute(
                         "INSERT INTO chunks (source, title, content, content_hash, embedding) "
                         "VALUES (?, ?, ?, ?, ?)",
-                        (doc.source, doc.title, doc.text, doc.content_hash, blob),
+                        (doc.source, doc.title, doc.text, key, blob),
                     ).lastrowid
                 conn.execute(
                     "INSERT INTO chunks_fts (rowid, title, content) VALUES (?, ?, ?)",

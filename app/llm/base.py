@@ -11,6 +11,8 @@ from typing import Protocol
 
 class Embedder(Protocol):
     dim: int
+    # Identifica modelo + dimensão. Entra na chave do cache: trocar de modelo reindexa tudo.
+    name: str
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         """Vetores para indexar a base de conhecimento."""

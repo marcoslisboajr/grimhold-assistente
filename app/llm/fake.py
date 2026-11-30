@@ -13,8 +13,9 @@ import re
 
 
 class FakeEmbedder:
-    def __init__(self, dim: int = 768):
+    def __init__(self, dim: int = 768, name: str = "fake"):
         self.dim = dim
+        self.name = f"{name}:{dim}"
 
     def _vec(self, text: str) -> list[float]:
         v = [0.0] * self.dim
