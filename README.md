@@ -8,7 +8,7 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
 > **Resposta:** Ela cai de Mordrek, o Rei Caído (12%) e do Cavaleiro Negro (0,6%) [1].
 > **Fonte:** `[1] items.json#dark_halberd`
 
-**Stack:** Python 3.12 · FastAPI · Google Gemini 3.5 Flash-Lite (geração) + gemini-embedding-001 · PostgreSQL + pgvector · pytest · Docker · GitHub Actions
+**Stack:** Python 3.12 · FastAPI · Google Gemini 3.5 Flash-Lite (geração) + gemini-embedding-001 · banco vetorial em SQLite (local) ou PostgreSQL + pgvector (Docker/CI) · numpy · pytest · Docker · GitHub Actions
 
 ---
 
@@ -17,9 +17,9 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
 ```
                        INGESTÃO (offline, incremental)
  ┌──────────────┐   ┌──────────────┐   ┌────────────┐   ┌───────────────┐   ┌──────────────┐
- │dados do jogo │──►│   loaders    │──►│  chunker   │──►│  embeddings   │──►│  PostgreSQL  │
- │ JSON + .md   │   │JSON → fichas │   │ pedaços com│   │ Gemini (768d) │   │  + pgvector  │
- └──────────────┘   │ em português │   │sobreposição│   │só o que mudou │   │  HNSW + FTS  │
+ │dados do jogo │──►│   loaders    │──►│  chunker   │──►│  embeddings   │──►│banco vetorial│
+ │ JSON + .md   │   │JSON → fichas │   │ pedaços com│   │ Gemini (768d) │   │SQLite (local)│
+ └──────────────┘   │ em português │   │sobreposição│   │só o que mudou │   │ou pgvector   │
                     └──────────────┘   └────────────┘   └───────────────┘   └──────┬───────┘
                                                                                    │
                        CONSULTA (por pergunta)                                     │
@@ -35,7 +35,7 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
                                                   ▼
                                    ┌──────────────────────────────┐
                                    │ prompt com trechos [1]..[k]  │
-                                   │ → Gemini Flash-Lite            │
+                                   │ → Gemini Flash-Lite          │
                                    │ → valida as citações [n]     │──► resposta + fontes
                                    └──────────────────────────────┘
 ```
@@ -56,10 +56,18 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
 - Tipos de tarefa diferentes para documento (`RETRIEVAL_DOCUMENT`) e para pergunta (`RETRIEVAL_QUERY`).
 - O código depende só das interfaces `Embedder` e `Generator` ([`base.py`](app/llm/base.py)). Trocar de provedor é mexer num arquivo só; os testes usam implementações falsas e determinísticas ([`fake.py`](app/llm/fake.py)), sem rede e sem chave.
 
-### 3. Banco vetorial e busca — [`app/store.py`](app/store.py), [`app/retriever.py`](app/retriever.py)
+### 3. Banco vetorial e busca — [`app/store_sqlite.py`](app/store_sqlite.py), [`app/store.py`](app/store.py), [`app/retriever.py`](app/retriever.py)
 
-- Uma tabela `chunks` com o `embedding vector(768)` e um `tsvector` gerado pelo próprio Postgres.
-- **Índice HNSW** (distância de cosseno) para a busca vetorial; **índice GIN** para a busca full-text em português.
+São dois bancos vetoriais com **a mesma interface** (`upsert`, `vector_search`, `keyword_search`…). A variável `VECTOR_BACKEND` escolhe qual usar, e o resto do sistema não sabe a diferença. Os mesmos testes rodam contra os dois ([`test_stores.py`](tests/test_stores.py)).
+
+| | **SQLite** (padrão, roda local) | **PostgreSQL + pgvector** (Docker e CI) |
+|---|---|---|
+| Vetores | blob `float32`; busca **exata** por força bruta com numpy (produto escalar contra a matriz normalizada) | coluna `vector(768)` com **índice HNSW** (busca aproximada) |
+| Palavra-chave | **FTS5** do SQLite, ignorando acentos, ranking BM25 | `tsvector` em português com **índice GIN** |
+| Quando faz sentido | até dezenas de milhares de vetores: ~3.700 × 768 dá ~11 MB e a busca leva milissegundos | muitos vetores, vários processos, produção |
+
+Por que força bruta no modo local? Nessa escala ela é **exata** e mais simples, sem servidor nem extensão nativa. Um índice aproximado como o HNSW troca um pouco de precisão por velocidade, e isso só compensa com centenas de milhares de vetores.
+
 - **Busca híbrida.** A busca vetorial acha trechos de mesmo *sentido*; a full-text acha *nomes exatos* ("Rato da Ravina"), onde embeddings às vezes erram. As duas listas são combinadas por **Reciprocal Rank Fusion**: cada trecho soma `1/(60 + posição)` em cada lista. Assim não é preciso comparar escalas de score diferentes.
 
 ### 4. Geração e anti-alucinação — [`app/rag.py`](app/rag.py)
@@ -78,32 +86,44 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
 
 ## Como rodar
 
-**Pré-requisitos:** Docker Desktop e uma chave gratuita do Gemini ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)).
+**Pré-requisitos:** Python 3.12+ e uma chave gratuita do Gemini ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)).
+
+### Localmente, sem Docker (caminho principal)
 
 ```bash
-cp .env.example .env        # e preencha GEMINI_API_KEY
+python -m venv .venv
+.venv\Scripts\activate              # Linux/macOS: source .venv/bin/activate
+pip install -e ".[dev]"
+copy .env.example .env              # Linux/macOS: cp; depois preencha GEMINI_API_KEY
+python -m app
+```
+
+Abra **http://localhost:8000**. O `python -m app` faz a ingestão e sobe a API. O banco vetorial é um arquivo, `data/index.sqlite3`. Na primeira vez, ele gera os embeddings da base (uns 40 lotes); nas próximas, só confere os hashes e sobe na hora.
+
+### Com Docker (alternativa)
+
+```bash
 docker compose up --build
 ```
 
-Abra **http://localhost:8000**. Na primeira subida, a ingestão gera os embeddings da base (uns 40 lotes). Nas próximas, ela só confere os hashes.
+Sobe um PostgreSQL com pgvector e a API, já com `VECTOR_BACKEND=pgvector`.
 
-### Sem Docker (desenvolvimento)
+### O que o CI valida
 
-```bash
-python -m venv .venv && .venv/Scripts/activate      # Linux/macOS: source .venv/bin/activate
-pip install -e ".[dev]"
-docker compose up db -d                             # ou qualquer Postgres com pgvector
-python -m scripts.ingest
-uvicorn app.api:app --reload
-```
+O GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) roda, a cada push:
+- lint (ruff) e todos os testes;
+- os testes do banco vetorial **contra um PostgreSQL + pgvector de verdade** (service container);
+- o **build da imagem Docker**.
+
+Assim, o caminho com Docker e pgvector continua testado mesmo sem rodar Docker na máquina de desenvolvimento.
 
 ---
 
 ## Testes
 
 ```bash
-pytest                       # unitários + API (sem rede, sem chave)
-TEST_DATABASE_URL=postgresql://grimhold:grimhold@localhost:5432/grimhold pytest -m integration
+pytest                       # tudo (sem rede, sem chave); o SQLite sempre roda
+TEST_DATABASE_URL=postgresql://grimhold:grimhold@localhost:5432/grimhold pytest   # inclui pgvector
 ```
 
 | Suíte | O que cobre |
@@ -114,9 +134,9 @@ TEST_DATABASE_URL=postgresql://grimhold:grimhold@localhost:5432/grimhold pytest 
 | `test_rag.py` | prompt numerado, citações válidas/inválidas, recusa sem chamar o LLM |
 | `test_api.py` | contrato HTTP, validação, erro sem vazar detalhes |
 | `test_eval_dataset.py` | cada fato do conjunto de avaliação existe mesmo na fonte indicada |
-| `test_store_integration.py` | pgvector real: ingestão incremental, remoção, busca híbrida |
+| `test_stores.py` | os **dois** bancos vetoriais com os mesmos testes: ingestão incremental, reindexação do que mudou, remoção, distância de cosseno, busca por nome exato, busca híbrida (o pgvector roda no CI) |
 
-Nenhum teste chama a API do Gemini. O CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) roda lint (ruff), todos os testes contra um Postgres com pgvector de verdade e o build da imagem Docker.
+Nenhum teste chama a API do Gemini.
 
 ---
 
@@ -149,7 +169,8 @@ Separar busca de geração mostra **onde** está o erro: se o hit@k é alto mas 
 |---|---|---|
 | Fichas geradas a partir do JSON, em vez de indexar o JSON cru | embedding entende frase, não chave/valor; ids viram nomes | indexar o JSON cru (pior recuperação) |
 | Um registro = um documento | cada item/monstro é uma unidade de sentido e uma fonte citável | chunking fixo por tamanho (mistura registros) |
-| pgvector | SQL conhecido, uma base só para vetor e full-text | Chroma (mais simples, sem servidor) |
+| Dois bancos vetoriais atrás de uma interface | roda local num arquivo (SQLite) e em produção com pgvector, sem mudar o resto do código | só um dos dois |
+| Busca exata (força bruta) no SQLite | exata e simples na escala do jogo (~3.700 vetores) | sqlite-vec, Chroma (dependência nativa a mais) |
 | Busca híbrida com RRF | nomes próprios do jogo falham só com vetor | só vetorial; re-ranker com LLM (mais caro) |
 | Recusa antes do LLM | sem contexto relevante, o LLM tende a inventar; também economiza chamadas | deixar o LLM decidir sempre |
 | Gemini no plano grátis | custo zero, sem GPU | Ollama local (gratuito, mas lento sem GPU) |
@@ -162,7 +183,9 @@ Separar busca de geração mostra **onde** está o erro: se o hit@k é alto mas 
 app/
   ingest/      loaders, chunker, pipeline de ingestão
   llm/         interfaces + Gemini + implementações falsas para testes
-  store.py     pgvector (schema, upsert, busca vetorial e full-text)
+  store_sqlite.py banco vetorial local (SQLite + numpy + FTS5)
+  store.py     banco vetorial pgvector (schema, upsert, busca vetorial e full-text)
+  __main__.py  `python -m app`: ingestão + API num comando
   retriever.py busca híbrida (RRF) e barreira de relevância
   rag.py       prompt, geração, citações
   api.py       FastAPI + página web (static/)
@@ -177,10 +200,9 @@ docs/design.md documento de design
 
 ## Status
 
-- [x] Ingestão, embeddings, pgvector, busca híbrida, geração com citações
-- [x] API + interface web
-- [x] Testes (unitários, API, integração com pgvector) e CI
+- [x] Ingestão, embeddings, busca híbrida, geração com citações
+- [x] Banco vetorial local (SQLite) e pgvector, atrás da mesma interface
+- [x] API + interface web com a identidade visual do jogo
+- [x] Testes (unitários, API, os dois bancos) e CI com pgvector e build Docker
 - [x] Conjunto de avaliação e script de métricas
-- [ ] Primeira execução com o Gemini real: precisa da `GEMINI_API_KEY` no `.env`
-- [ ] Rodar `docker compose up` localmente: precisa do Docker Desktop instalado
 - [ ] Ajustar `MAX_DISTANCE` com a avaliação real, preencher a tabela de resultados e adicionar o print da interface
