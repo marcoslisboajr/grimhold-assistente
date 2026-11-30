@@ -88,6 +88,18 @@ def test_keyword_search_finds_exact_names(store, game_dir):
     assert store.keyword_search("Espada de Bronze", 3)[0].source == "items.json#bronze_sword"
 
 
+def test_keyword_search_weights_title_above_content(store):
+    store.init_schema()
+    emb = FakeEmbedder(dim=DIM)
+    docs = [
+        Document("Promoção do Arcanista. Mestre: Krash. Arcanista arcanista.", "p#1", "Mago"),
+        Document("Vocação de magia em área. Mestre: Krash.", "v#1", "Arcanista"),
+    ]
+    store.upsert(docs, emb.embed_documents([d.text for d in docs]))
+    # O termo aparece 3x no conteúdo da promoção, mas é o TÍTULO da ficha da vocação.
+    assert store.keyword_search("arcanista", 2)[0].source == "v#1"
+
+
 def test_vector_search_returns_cosine_distance(store):
     store.init_schema()
     emb = FakeEmbedder(dim=DIM)

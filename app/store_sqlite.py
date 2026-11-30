@@ -190,12 +190,14 @@ class SQLiteStore:
         with self.connect() as conn:
             rows = conn.execute(
                 """
-                SELECT c.source, c.title, c.content, bm25(chunks_fts) AS rank
+                SELECT c.source, c.title, c.content, bm25(chunks_fts, 5.0, 1.0) AS rank
                 FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid
                 WHERE chunks_fts MATCH ?
                 ORDER BY rank LIMIT ?
                 """,
                 (match, k),
             ).fetchall()
+        # bm25(…, 5.0, 1.0): um termo no TÍTULO vale 5x um termo no conteúdo ("Arcanista" no
+        # título da ficha da vocação pesa mais que "vocação Arcanista" no texto de uma promoção).
         # bm25 do SQLite é "quanto menor, melhor"; invertemos para manter "maior = melhor".
         return [Hit(s, t, c, -float(r)) for s, t, c, r in rows]

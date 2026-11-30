@@ -50,7 +50,8 @@ class VectorStore:
                     content_hash TEXT NOT NULL,
                     embedding    vector({int(self.dim)}) NOT NULL,
                     tsv tsvector GENERATED ALWAYS AS
-                        (to_tsvector('portuguese', title || ' ' || content)) STORED
+                        (setweight(to_tsvector('portuguese', title), 'A') ||
+                         setweight(to_tsvector('portuguese', content), 'B')) STORED
                 )
                 """
             )

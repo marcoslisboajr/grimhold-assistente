@@ -127,7 +127,9 @@ def item_doc(it: dict, cat: GameCatalog, file: str) -> Document:
         if stats:
             lines.append("Atributos: " + ", ".join(stats) + ".")
     if "value" in it:
-        lines.append(f"Valor de venda: {it['value']} de ouro.")
+        # "moedas", não "de ouro": senão a palavra "ouro" aparece em quase toda ficha e
+        # deixa de servir para achar o Minério de Ouro, o Veio de Ouro etc.
+        lines.append(f"Vende por {it['value']} moedas.")
     if "tokenPrice" in it:
         lines.append(f"Custa {it['tokenPrice']} fichas de chefe.")
     if it.get("legendary"):
