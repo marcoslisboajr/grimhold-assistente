@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grimhold Assistente</title>
+<style>
+  :root { --bg:#14110f; --card:#1f1a16; --line:#3a3029; --text:#ece4d8; --muted:#a8998a; --gold:#d8a64a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.55 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px; }
+  h1 { margin:0 0 4px; font-size: 28px; color: var(--gold); letter-spacing: .5px; }
+  p.sub { margin:0 0 28px; color: var(--muted); }
+  form { display:flex; gap:8px; }
+  input { flex:1; padding:12px 14px; border-radius:8px; border:1px solid var(--line);
+          background:var(--card); color:var(--text); font-size:16px; }
+  input:focus { outline:2px solid var(--gold); outline-offset:1px; }
+  button { padding:12px 18px; border:0; border-radius:8px; background:var(--gold); color:#1b1307;
+           font-weight:600; cursor:pointer; font-size:16px; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .examples { margin:12px 0 0; display:flex; flex-wrap:wrap; gap:6px; }
+  .examples button { background:transparent; color:var(--muted); border:1px solid var(--line);
+                     font-weight:400; font-size:13px; padding:6px 10px; }
+  .answer { margin-top:28px; padding:18px 20px; background:var(--card); border:1px solid var(--line);
+            border-radius:10px; white-space:pre-wrap; }
+  .answer.refused { border-color:#6b4a3a; color:var(--muted); }
+  sup { color:var(--gold); font-weight:600; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin:24px 0 8px; }
+  .src { border-left:3px solid var(--gold); padding:6px 12px; margin:8px 0; background:var(--card); border-radius:0 8px 8px 0; }
+  .src b { color:var(--gold); } .src code { color:var(--muted); font-size:12px; }
+  .src p { margin:4px 0 0; font-size:14px; color:var(--muted); }
+  .error { color:#e07a5f; margin-top:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Grimhold Assistente</h1>
+  <p class="sub">Tire dúvidas sobre o Grimhold Idle. As respostas citam de onde vieram.</p>
+
+  <form id="f">
+    <input id="q" name="q" placeholder="Ex.: Onde consigo Camarão Cru?" maxlength="500" required
+           aria-label="Sua pergunta">
+    <button id="go" type="submit">Perguntar</button>
+  </form>
+  <div class="examples" aria-label="Exemplos">
+    <button type="button">Quais as promoções do Guerreiro?</button>
+    <button type="button">Que monstros solta Osso?</button>
+    <button type="button">Como faço Poção de Vida?</button>
+  </div>
+
+  <div id="out" aria-live="polite"></div>
+</main>
+<script>
+const f = document.getElementById("f"), q = document.getElementById("q");
+const go = document.getElementById("go"), out = document.getElementById("out");
+
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+document.querySelectorAll(".examples button").forEach((b) =>
+  b.addEventListener("click", () => { q.value = b.textContent; f.requestSubmit(); }));
+
+f.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  go.disabled = true; go.textContent = "Pensando…"; out.innerHTML = "";
+  try {
+    const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ question: q.value }) });
+    if (!r.ok) throw new Error(r.status === 422 ? "Pergunta muito curta ou longa." : "O assistente falhou. Tente de novo.");
+    const data = await r.json();
+    const answer = esc(data.answer).replace(/\[(\d+)\]/g, "<sup>[$1]</sup>");
+    let html = `<div class="answer${data.refused ? " refused" : ""}">${answer}</div>`;
+    if (data.sources.length) {
+      html += "<h2>Fontes</h2>" + data.sources.map((s) =>
+        `<div class="src"><b>[${s.n}]</b> ${esc(s.title)} <code>${esc(s.source)}</code><p>${esc(s.snippet)}</p></div>`).join("");
+    }
+    out.innerHTML = html;
+  } catch (err) {
+    out.innerHTML = `<p class="error">${esc(err.message)}</p>`;
+  } finally {
+    go.disabled = false; go.textContent = "Perguntar";
+  }
+});
+</script>
+</body>
+</html>
