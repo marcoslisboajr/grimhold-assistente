@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
@@ -41,6 +42,7 @@ def get_pipeline() -> RagPipeline:
 
 
 app = FastAPI(title="Grimhold Assistente", version="0.1.0")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.get("/health")

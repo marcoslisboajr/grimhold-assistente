@@ -59,3 +59,9 @@ def test_index_page(client_with):
     resp = client_with(StubPipeline()).get("/")
     assert resp.status_code == 200
     assert "Grimhold" in resp.text
+
+
+def test_pixel_font_is_served(client_with):
+    client = client_with(StubPipeline())
+    assert "Jersey 10" in client.get("/static/fonts/pixel.css").text
+    assert client.get("/static/fonts/f-001.woff2").status_code == 200

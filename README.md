@@ -72,7 +72,7 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
 
 - `POST /ask` → `{answer, sources[], refused}`; `GET /health`; documentação automática em `/docs`.
 - Validação de entrada (3 a 500 caracteres). Um erro do modelo vira HTTP 502 sem vazar detalhes internos.
-- A página web ([`app/static/index.html`](app/static/index.html)) é HTML puro, sem build: mostra a resposta com as citações destacadas e a lista de fontes.
+- A página web ([`app/static/index.html`](app/static/index.html)) é HTML puro, sem build, com a identidade visual do jogo: a mesma fonte pixel art (**Jersey 10 / Jersey 15**, SIL Open Font License, servida localmente), a paleta do Grimhold, molduras de madeira em pixel feitas só com CSS e a resposta num pergaminho. Ela mostra as citações destacadas e a lista de fontes.
 
 ---
 
