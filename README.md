@@ -2,13 +2,11 @@
 
 Assistente com IA que responde dúvidas de jogadores do **[Grimhold Idle](https://grimholdidle.com)**, um MMO idle de navegador, usando **RAG** (Retrieval-Augmented Generation). Toda resposta **cita a fonte** de onde veio: o item, o monstro, a receita ou a seção do documento de design.
 
-Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
+![Interface do assistente respondendo quem solta a Alabarda do Cavaleiro Negro, com a fonte citada](docs/screenshot.jpg)
 
-> **Pergunta:** Quem solta a Alabarda do Cavaleiro Negro?
-> **Resposta:** Ela cai de Mordrek, o Rei Caído (12%) e do Cavaleiro Negro (0,6%) [1].
-> **Fonte:** `[1] items.json#dark_halberd`
+*Resposta real do assistente, com a fonte citada (`items.json#dark_halberd`). Interface com a fonte pixel art e a paleta do jogo.*
 
-**Stack:** Python 3.12 · FastAPI · Google Gemini 3.5 Flash-Lite (geração) + gemini-embedding-001 · banco vetorial em SQLite (local) ou PostgreSQL + pgvector (Docker/CI) · numpy · pytest · Docker · GitHub Actions
+**Stack:** Python 3.12 · FastAPI · embeddings locais (fastembed, modelo multilíngue) · Google Gemini 3.5 Flash-Lite (geração) · banco vetorial em SQLite (local) ou PostgreSQL + pgvector (Docker/CI) · numpy · pytest · Docker · GitHub Actions
 
 ---
 
@@ -18,7 +16,7 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
                        INGESTÃO (offline, incremental)
  ┌──────────────┐   ┌──────────────┐   ┌────────────┐   ┌───────────────┐   ┌──────────────┐
  │dados do jogo │──►│   loaders    │──►│  chunker   │──►│  embeddings   │──►│banco vetorial│
- │ JSON + .md   │   │JSON → fichas │   │ pedaços com│   │ Gemini (768d) │   │SQLite (local)│
+ │ JSON + .md   │   │JSON → fichas │   │ pedaços com│   │ locais (384d) │   │SQLite (local)│
  └──────────────┘   │ em português │   │sobreposição│   │só o que mudou │   │ou pgvector   │
                     └──────────────┘   └────────────┘   └───────────────┘   └──────┬───────┘
                                                                                    │
@@ -52,8 +50,10 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
 
 ### 2. Embeddings — [`app/llm/`](app/llm)
 
-- `gemini-embedding-001` com saída reduzida a **768 dimensões**, em lotes de 100.
-- Tipos de tarefa diferentes para documento (`RETRIEVAL_DOCUMENT`) e para pergunta (`RETRIEVAL_QUERY`).
+- **Padrão: local** ([`local.py`](app/llm/local.py)), com **fastembed** (ONNX Runtime, sem PyTorch) e o modelo `paraphrase-multilingual-MiniLM-L12-v2`: **384 dimensões**, multilíngue (inclui português), ~220 MB, roda na CPU. Gratuito, offline e sem limite: embedar a base inteira leva poucos minutos.
+- **Alternativa: Gemini** (`EMBED_PROVIDER=gemini`), com `gemini-embedding-001` (768 dimensões, tipos de tarefa diferentes para documento e pergunta).
+- **Por que local por padrão?** O plano grátis do Gemini só gera **1.000 embeddings por dia**, e a base tem ~3.700 trechos. Descobri isso na primeira ingestão real. Os embeddings saíram da API, e o Gemini ficou só para gerar as respostas, onde o volume é baixo.
+- **O cache sabe qual modelo gerou cada vetor.** A chave de cada trecho é `modelo | hash do conteúdo`. Trocar de modelo reindexa tudo sozinho, porque vetores de modelos diferentes não são comparáveis.
 - O código depende só das interfaces `Embedder` e `Generator` ([`base.py`](app/llm/base.py)). Trocar de provedor é mexer num arquivo só; os testes usam implementações falsas e determinísticas ([`fake.py`](app/llm/fake.py)), sem rede e sem chave.
 
 ### 3. Banco vetorial e busca — [`app/store_sqlite.py`](app/store_sqlite.py), [`app/store.py`](app/store.py), [`app/retriever.py`](app/retriever.py)
@@ -98,7 +98,7 @@ copy .env.example .env              # Linux/macOS: cp; depois preencha GEMINI_AP
 python -m app
 ```
 
-Abra **http://localhost:8000**. O `python -m app` faz a ingestão e sobe a API. O banco vetorial é um arquivo, `data/index.sqlite3`. Na primeira vez, ele gera os embeddings da base (uns 40 lotes); nas próximas, só confere os hashes e sobe na hora.
+Abra **http://localhost:8000**. O `python -m app` faz a ingestão e sobe a API. O banco vetorial é um arquivo, `data/index.sqlite3`. Na primeira vez, ele baixa o modelo de embeddings (~220 MB) e embeda a base (alguns minutos na CPU); nas próximas, só confere os hashes e sobe na hora. A chave do Gemini é usada só para escrever as respostas.
 
 ### Com Docker (alternativa)
 
@@ -159,7 +159,28 @@ python -m eval.run               # busca + geração
 
 Separar busca de geração mostra **onde** está o erro: se o hit@k é alto mas a resposta erra, o problema está no prompt ou no modelo; se o hit@k é baixo, nenhum prompt resolve.
 
-**Resultados:** pendentes; ver "Status" abaixo.
+### Resultados
+
+Embeddings locais (MiniLM multilíngue) + SQLite + Gemini 3.5 Flash-Lite, `top_k=6`, `MAX_DISTANCE=0.6`:
+
+| Métrica | Resultado |
+|---|---|
+| Perguntas | 27 (23 do jogo + 4 fora do jogo) |
+| Retrieval hit@6 | 23/23 (100%) |
+| Resposta com os fatos esperados | 23/23 (100%) |
+| Recusa correta (fora do jogo) | 4/4 (100%) |
+| Não recusou pergunta do jogo | 23/23 (100%) |
+| Citações inválidas | 0 |
+
+**O que a avaliação ensinou** (e o que mudou por causa dela):
+
+- **A primeira medição deu hit@6 de 91%.** As duas falhas eram de dados e de ranking, não do modelo:
+  1. *"Onde fica o Veio de Ouro?"*: toda ficha de item dizia "valor de venda: N **de ouro**", e "ouro" aparecia em milhares de documentos, perdendo peso na busca por palavra-chave. A frase virou "vende por N moedas".
+  2. *"Quem é o mestre do Arcanista?"*: "Mestre:" aparece em toda vocação e promoção. O **título** do documento passou a pesar 5× mais que o conteúdo na busca full-text (`bm25` com pesos por coluna no SQLite, `setweight` no Postgres).
+- **O limiar de recusa foi calibrado com dados.** A distância mínima das perguntas do jogo ficou em no máximo 0,52, e as de fora ficaram acima de 0,67, então 0,6 separa os dois grupos.
+- **Duas camadas contra alucinação.** *"Me passa uma receita de bolo de cenoura"* fica perto das receitas de Culinária do jogo (distância 0,42) e passa pela barreira de distância. Quem recusa é o prompt ("só responda com os trechos"). Uma camada sozinha não bastaria.
+
+**Limites, para ser honesto:** o conjunto é pequeno (27 perguntas) e a checagem de "fatos esperados" procura palavras na resposta; não julga se a frase inteira está correta. O próximo passo natural seria um conjunto maior e um juiz (LLM-as-judge ou revisão humana) para fidelidade.
 
 ---
 
@@ -173,7 +194,8 @@ Separar busca de geração mostra **onde** está o erro: se o hit@k é alto mas 
 | Busca exata (força bruta) no SQLite | exata e simples na escala do jogo (~3.700 vetores) | sqlite-vec, Chroma (dependência nativa a mais) |
 | Busca híbrida com RRF | nomes próprios do jogo falham só com vetor | só vetorial; re-ranker com LLM (mais caro) |
 | Recusa antes do LLM | sem contexto relevante, o LLM tende a inventar; também economiza chamadas | deixar o LLM decidir sempre |
-| Gemini no plano grátis | custo zero, sem GPU | Ollama local (gratuito, mas lento sem GPU) |
+| Embeddings locais (fastembed) | grátis, sem limite diário, rodam na CPU | Gemini embeddings (limite de 1.000/dia no plano grátis) |
+| Gemini Flash-Lite para gerar | custo zero, rápido, sem GPU; o volume de perguntas é baixo | LLM local via Ollama (lento sem GPU) |
 
 ---
 
@@ -182,7 +204,7 @@ Separar busca de geração mostra **onde** está o erro: se o hit@k é alto mas 
 ```
 app/
   ingest/      loaders, chunker, pipeline de ingestão
-  llm/         interfaces + Gemini + implementações falsas para testes
+  llm/         interfaces + embeddings locais + Gemini + implementações falsas para testes
   store_sqlite.py banco vetorial local (SQLite + numpy + FTS5)
   store.py     banco vetorial pgvector (schema, upsert, busca vetorial e full-text)
   __main__.py  `python -m app`: ingestão + API num comando
@@ -204,5 +226,5 @@ docs/design.md documento de design
 - [x] Banco vetorial local (SQLite) e pgvector, atrás da mesma interface
 - [x] API + interface web com a identidade visual do jogo
 - [x] Testes (unitários, API, os dois bancos) e CI com pgvector e build Docker
-- [x] Conjunto de avaliação e script de métricas
-- [ ] Ajustar `MAX_DISTANCE` com a avaliação real, preencher a tabela de resultados e adicionar o print da interface
+- [x] Embeddings locais (sem limite) e cache por modelo
+- [x] Conjunto de avaliação, métricas e limiar de recusa calibrado com dados reais

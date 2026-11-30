@@ -69,3 +69,9 @@ Resultado em tabela no README.
 - `docker-compose.yml`: `db` (pgvector/pgvector:pg16) + `api` (ingere no primeiro start se a tabela estiver vazia).
 - `.env.example` com `GEMINI_API_KEY=`; `.env` no `.gitignore`, junto de pastas/arquivos de ferramentas de IA.
 - GitHub Actions: ruff + pytest (com Postgres service).
+
+## Mudanças após a implementação
+
+- **Banco vetorial local (SQLite + numpy + FTS5)** como padrão: o Docker não roda na máquina de desenvolvimento. O pgvector continua no docker-compose e é testado no CI.
+- **Embeddings locais (fastembed, `paraphrase-multilingual-MiniLM-L12-v2`, 384 dims)**: o plano grátis do Gemini limita os embeddings a 1.000 por dia, e a base tem ~3.700 trechos. O Gemini ficou só para a geração (`gemini-3.5-flash-lite`).
+- **Qualidade da busca**: o peso do título na busca full-text e a troca de "de ouro" por "moedas" nas fichas levaram o hit@6 de 91% para 100%.
