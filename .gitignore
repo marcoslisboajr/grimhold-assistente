@@ -31,3 +31,6 @@ docs/superpowers/
 
 # Índice vetorial local (gerado por `python -m app`)
 data/index.sqlite3*
+
+# Notas pessoais (não publicar)
+notas-entrevista.md
