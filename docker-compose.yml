@@ -19,6 +19,7 @@ services:
     build: .
     env_file: .env
     environment:
+      VECTOR_BACKEND: pgvector
       DATABASE_URL: postgresql://grimhold:grimhold@db:5432/grimhold
     ports:
       - "8000:8000"

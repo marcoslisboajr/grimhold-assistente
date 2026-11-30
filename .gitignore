@@ -28,3 +28,6 @@ GEMINI.md
 .codex/
 .gemini/
 docs/superpowers/
+
+# Índice vetorial local (gerado por `python -m app`)
+data/index.sqlite3*

@@ -13,6 +13,7 @@ from app.ingest.chunker import chunk_documents
 from app.ingest.loaders import load_all
 from app.llm.base import Embedder
 from app.store import VectorStore
+from app.store_sqlite import SQLiteStore
 
 
 @dataclass
@@ -23,7 +24,9 @@ class IngestReport:
     deleted: int
 
 
-def ingest(data_dir: Path | str, store: VectorStore, embedder: Embedder, log=print) -> IngestReport:
+def ingest(
+    data_dir: Path | str, store: VectorStore | SQLiteStore, embedder: Embedder, log=print
+) -> IngestReport:
     store.init_schema()
     chunks = chunk_documents(load_all(data_dir))
     known = store.existing_hashes()

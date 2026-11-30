@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     gemini_embed_model: str = "gemini-embedding-001"
     embed_dim: int = 768
 
+    # Banco vetorial: "sqlite" (arquivo local, sem Docker) ou "pgvector" (Postgres).
+    vector_backend: str = "sqlite"
+    sqlite_path: str = "data/index.sqlite3"
     database_url: str = "postgresql://grimhold:grimhold@localhost:5432/grimhold"
 
     # Busca
