@@ -8,7 +8,7 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
 > **Resposta:** Ela cai de Mordrek, o Rei Caído (12%) e do Cavaleiro Negro (0,6%) [1].
 > **Fonte:** `[1] items.json#dark_halberd`
 
-**Stack:** Python 3.12 · FastAPI · Google Gemini (geração + embeddings) · PostgreSQL + pgvector · pytest · Docker · GitHub Actions
+**Stack:** Python 3.12 · FastAPI · Google Gemini 3.5 Flash-Lite (geração) + gemini-embedding-001 · PostgreSQL + pgvector · pytest · Docker · GitHub Actions
 
 ---
 
@@ -35,7 +35,7 @@ Exemplo do formato (ilustrativo; os fatos vêm da base do jogo):
                                                   ▼
                                    ┌──────────────────────────────┐
                                    │ prompt com trechos [1]..[k]  │
-                                   │ → Gemini Flash               │
+                                   │ → Gemini Flash-Lite            │
                                    │ → valida as citações [n]     │──► resposta + fontes
                                    └──────────────────────────────┘
 ```

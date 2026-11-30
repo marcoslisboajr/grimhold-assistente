@@ -12,7 +12,7 @@ Projeto de portfólio que demonstra, de forma didática, um sistema real de LLM 
 |---|---|---|
 | Linguagem | Python 3.12+ | Requisito das vagas |
 | API | FastAPI | Tipada, async, OpenAPI grátis |
-| LLM | Gemini Flash (plano grátis) | Custo zero, sem GPU |
+| LLM | Gemini 3.5 Flash-Lite (plano grátis) | Custo zero, sem GPU |
 | Embeddings | Gemini `gemini-embedding-001` (saída reduzida a 768 dims) | Mesmo provedor, uma chave só |
 | Banco vetorial | Postgres + pgvector (HNSW, cosseno) | Padrão de mercado, SQL conhecido |
 | Busca | Híbrida: vetor + full-text do Postgres, fundidas por RRF | Nomes próprios de itens falham só com vetor |
